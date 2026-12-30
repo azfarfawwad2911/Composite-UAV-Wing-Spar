@@ -40,7 +40,7 @@ Written and run in MATLAB R2024a. Run the scripts in `matlab/` in this order; ea
 | `spar_position_map.m` | Effect of spar position |
 | `spar_mc_journal.m` | Monte Carlo repeat with N = 10 000 (replaces `montecarlo_robust.csv` from the step above) |
 | `spar_journal_sensitivity.m` | Independent mechanics check and one-at-a-time sensitivities |
-| `spar_rbdo.m` | Lightest tube for each reliability target |
+| `spar_rbdo.m`, `spar_rbdo_curve.m` | Lightest tube for each reliability target |
 
 `spar_screen_fn.m` is the screening function that all of them call. Comments in the scripts mention `materials_database.md`, a working note that is not included; the material data and sources are in Table I of the preprint.
 - `fea/run_apdl_list.ps1` runs `spar_lam2.dat` for the cases in `mesh_cases.csv` (set `-Exe` to your Ansys path).
