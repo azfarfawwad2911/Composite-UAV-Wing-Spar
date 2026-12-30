@@ -1,6 +1,6 @@
 # Minimum-mass composite tubular spar for a small UAV wing
 
-Scripts, finite element input and figures for the preprint *Minimum-Mass Composite Tubular Spar for a Small UAV Wing: Effect of the Twist Limit, Material Scatter and Minimum Ply Thickness* ([doi:10.5281/zenodo.25782309](https://doi.org/10.5281/zenodo.25782309)). The preprint is not peer reviewed. All results are calculated; no spar was built or tested.
+Scripts, finite element input and figures for the preprint *Minimum-Mass Composite Tubular Spar for a Small UAV Wing: Effect of the Twist Limit, Material Scatter and Minimum Ply Thickness* ([doi:10.5281/zenodo.25782309](https://doi.org/10.5281/zenodo.25782309)). All results are calculated; no spar was built or tested.
 
 ## Problem
 Find the lightest round tube for a 2 kg UAV (load factor 4, semi-span 1 m, chord 0.2 m, V = 20 m/s) with tip deflection ≤ 50 mm, twist ≤ 1°, Tsai–Wu safety factor 1.5 and local buckling factor ≥ 1.5.
