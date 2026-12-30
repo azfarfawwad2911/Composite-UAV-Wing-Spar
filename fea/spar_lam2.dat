@@ -1,0 +1,364 @@
+! =====================================================================
+! UAV wing spar - laminated tube (SHELL181, layered) under elliptic or uniform lift + distributed torque (MAPDL, SI units)
+! spar_lam2: TMODE (0 = magnitudes added, 1 = sign-consistent torque); as spar_lam.dat plus LOAD (0 = elliptic, 1 = uniform) and PLOT (1 = write mesh and buckling-mode PNGs). Results -> spar_lam2_results.csv
+! Checks a design picked by the CLT screening (06_MATLAB\topic2\spar_clt_screen.m).
+! Command-line parameters:
+!   MATID 1 = Al 6061-T6, 2 = CFRP T300/5208 UD plies, 3 = GFRP E-glass/epoxy UD plies, 4 = CFRP IM7/8552 (NCAMP)
+!   OD    outer diameter [m], TW wall thickness [m]
+!   TH    ply angle theta [deg] of the stack [+th/-th]s repeated (0 = all plies along the spar)
+!   ESZ   element size [m]
+! Output (appended to spar_lam_results.csv):
+!   MATID, OD, TW, TH, NEL, MASS, UZTIP (linear), TWIST (rad), TWSR (min Tsai-Wu strength ratio at limit load),
+!   LAM (first linear buckling factor), F1 (first natural frequency, Hz), UZNL (tip deflection with NLGEOM)
+! Load and assumptions as in the CLT screening: W = 39.24 N, chord 0.2 m, e = 0.05c, q = 245 Pa, |Cm| = 0.1.
+! =====================================================================
+/nerr,500,10000
+*get,PTL,parm,LOAD,type
+*if,PTL,eq,-1,then
+  LOAD = 0
+*endif
+*get,PTT,parm,TMODE,type
+*if,PTT,eq,-1,then
+  TMODE = 0
+*endif
+*get,PTP,parm,PLOT,type
+*if,PTP,eq,-1,then
+  PLOT = 0
+*endif
+L   = 1.0
+RO  = OD/2
+RI  = RO-TW
+RM  = (RO+RI)/2
+W   = 39.24
+CH  = 0.20
+EOF = 0.05*CH
+QD  = 0.5*1.225*20**2
+CMA = 0.10
+TPLY = 0.125e-3
+NPL = nint(TW/TPLY)
+TOL = ESZ/10
+PI  = 3.14159265
+
+/prep7
+*if,MATID,eq,1,then
+  mp,ex,1,68.9e9
+  mp,prxy,1,0.33
+  RHO = 2700
+  XT = 276e6
+*elseif,MATID,eq,2
+  mp,ex,1,181e9
+  mp,ey,1,10.3e9
+  mp,ez,1,10.3e9
+  mp,prxy,1,0.28
+  mp,prxz,1,0.28
+  mp,pryz,1,0.40
+  mp,gxy,1,7.17e9
+  mp,gxz,1,7.17e9
+  mp,gyz,1,3.68e9
+  RHO = 1600
+  XT = 1500e6
+  XC = 1500e6
+  YT = 40e6
+  YC = 246e6
+  SS = 68e6
+*elseif,MATID,eq,3
+  mp,ex,1,38.6e9
+  mp,ey,1,8.27e9
+  mp,ez,1,8.27e9
+  mp,prxy,1,0.26
+  mp,prxz,1,0.26
+  mp,pryz,1,0.40
+  mp,gxy,1,4.14e9
+  mp,gxz,1,4.14e9
+  mp,gyz,1,2.95e9
+  RHO = 1800
+  XT = 1062e6
+  XC = 610e6
+  YT = 31e6
+  YC = 118e6
+  SS = 72e6
+*elseif,MATID,eq,4
+  ! CFRP IM7/8552, NCAMP CAM-RP-2009-015 Rev A (see 05_Report/materials_database.md); G23 from E2/(2(1+0.40)), nu23 = 0.40 assumed as for MATID 2/3
+  mp,ex,1,162.1e9
+  mp,ey,1,8.96e9
+  mp,ez,1,8.96e9
+  mp,prxy,1,0.316
+  mp,prxz,1,0.316
+  mp,pryz,1,0.40
+  mp,gxy,1,4.69e9
+  mp,gxz,1,4.69e9
+  mp,gyz,1,3.20e9
+  RHO = 1575
+  XT = 2323e6
+  XC = 1531e6
+  YT = 64.1e6
+  YC = 285.7e6
+  SS = 88e6
+  TPLY = 0.183e-3
+  NPL = nint(TW/TPLY)
+*endif
+mp,dens,1,RHO
+MASS = RHO*PI*(RO**2-RI**2)*L
+
+et,1,181
+keyopt,1,3,2
+keyopt,1,8,1            ! store results for all layers
+sectype,1,shell
+*if,MATID,eq,1,then
+  secdata,TW,1,0,3
+  NPL = 1
+*else
+  ! [+th/-th/...]s : first half alternates +th, -th; second half is the mirror image
+  NH = NPL/2
+  *dim,ANG,array,NPL
+  *do,k,1,NH
+    *if,mod(k,2),eq,1,then
+      ANG(k) = TH
+    *else
+      ANG(k) = -TH
+    *endif
+    ANG(NPL+1-k) = ANG(k)
+  *enddo
+  *do,k,1,NPL
+    secdata,TPLY,1,ANG(k),3
+  *enddo
+*endif
+secoffset,mid
+local,11,0,0,0,0
+csys,0
+k,1,0,0,0
+k,2,L,0,0
+k,3,0,0,1
+l,1,2
+circle,1,RM,2,3
+adrag,2,3,4,5,,,1
+esys,11
+secnum,1
+esize,ESZ
+mshkey,1
+amesh,all
+finish
+
+! ---------------- loads: elliptic lift (z) + distributed torque about x ----------------
+! nodal share: a node at station x carries DX/NC of the line load (half at the tip ring)
+/solu
+antype,static
+*if,ESZ,lt,0.0009,then
+  bcsoption,,outofcore     ! fine meshes: keep RAM use low (a 0.5 mm in-core run crashed other jobs on 1 Dec)
+*endif
+*get,PTY,parm,ROOTL,type    ! optional ROOTL [m]: clamp all nodes over 0 <= x <= ROOTL (root sleeve); default 0 = root ring only
+*if,PTY,eq,-1,then
+  ROOTL = 0
+*endif
+nsel,s,loc,x,0,ROOTL+TOL/10
+d,all,all
+nsel,s,loc,x,L-TOL,L+TOL
+*get,NC,node,0,count
+nsel,s,loc,x,TOL,L+TOL
+*get,NTOT,node,0,count
+NST = NTOT/NC
+DX  = L/NST
+*get,ND,node,0,num,min
+*do,ii,1,NTOT
+  XX = nx(ND)
+  YY = ny(ND)
+  ZZ = nz(ND)
+  FAC = 1
+  *if,XX,gt,L-TOL,then
+    FAC = 0.5
+  *endif
+  WX  = 4*W/(PI*L)*sqrt(abs(1-(XX/L)**2))
+  *if,LOAD,eq,1,then
+    WX = W/L
+  *endif
+  TQX = QD*CH**2*CMA + WX*EOF
+  *if,TMODE,eq,1,then
+    TQX = WX*EOF - QD*CH**2*CMA      ! sign-consistent: lift at the ac (0.05c ahead of the spar) nose-up, Cm < 0 nose-down
+  *endif
+  R2  = YY**2+ZZ**2
+  f,ND,fz,WX*DX*FAC/NC - TQX*DX*FAC/NC*YY/R2
+  f,ND,fy,TQX*DX*FAC/NC*ZZ/R2
+  ND = ndnext(ND)
+*enddo
+allsel
+pstres,on
+outres,all,all
+solve
+finish
+
+/post1
+set,last
+allsel
+*get,NEL,elem,0,count
+nsel,s,loc,x,L-TOL,L+TOL
+*get,ND,node,0,num,min
+UZTIP = 0
+TWIST = 0
+*do,ii,1,NC
+  YY = ny(ND)
+  ZZ = nz(ND)
+  UZTIP = UZTIP + uz(ND)/NC
+  TWIST = TWIST + (YY*uz(ND)-ZZ*uy(ND))/(YY**2+ZZ**2)/NC
+  ND = ndnext(ND)
+*enddo
+allsel
+! Tsai-Wu strength ratio (composites) or von Mises (Al), checked in every element and layer at x <= 0.1 m (root region)
+esel,s,cent,x,0,0.1
+*get,NE2,elem,0,count
+TWSR = 1e9
+*if,MATID,eq,1,then
+  shell,top
+  etable,sv,s,eqv
+  esort,etab,sv,0,1
+  *get,SV1,sort,0,max
+  shell,bot
+  etable,sv,s,eqv
+  esort,etab,sv,0,1
+  *get,SV2,sort,0,max
+  SVM = max(SV1,SV2)
+  TWSR = XT/SVM
+*else
+  F1  = 1/XT-1/XC
+  F2  = 1/YT-1/YC
+  F11 = 1/(XT*XC)
+  F22 = 1/(YT*YC)
+  F66 = 1/SS**2
+  F12 = -0.5*sqrt(F11*F22)
+  rsys,lsys
+  *do,k,1,NPL
+    layer,k
+    *do,pos,1,2
+      *if,pos,eq,1,then
+        shell,top
+      *else
+        shell,bot
+      *endif
+      etable,s1,s,x
+      etable,s2,s,y
+      etable,s6,s,xy
+      *get,EL,elem,0,num,min
+      *do,jj,1,NE2
+        *get,A1,etab,1,elem,EL
+        *get,A2,etab,2,elem,EL
+        *get,A6,etab,3,elem,EL
+        QA1 = F11*A1**2+F22*A2**2
+        QA2 = F66*A6**2+2*F12*A1*A2
+        QA = QA1+QA2
+        QB = F1*A1+F2*A2
+        *if,QA,gt,0,then
+          RR = (-QB+sqrt(QB**2+4*QA))/(2*QA)
+          TWSR = min(TWSR,RR)
+        *endif
+        EL = elnext(EL)
+      *enddo
+      etable,eras
+    *enddo
+  *enddo
+  rsys,0
+*endif
+allsel
+finish
+
+! ---------------- linear buckling under the same load ----------------
+/solu
+antype,buckle
+bucopt,lanb,10
+mxpand,10,,,yes
+solve
+finish
+/post1
+! lowest POSITIVE load factor (negative ones are buckling under the reversed load)
+LAM = 1e9
+KM = 1
+*do,k,1,10
+  set,1,k
+  *get,LK,active,0,set,freq
+  *if,LK,gt,0,then
+    *if,LK,lt,LAM,then
+      LAM = LK
+      KM = k
+    *endif
+  *endif
+*enddo
+*if,PLOT,eq,1,then
+  /show,png
+  /gfile,1600
+  /rgb,index,100,100,100,0
+  /rgb,index,0,0,0,15
+  /view,1,1,0.4,0.6
+  /title,Buckling mode (lowest positive eigenvalue)
+  set,1,KM
+  /dscale,1,auto
+  plnsol,u,sum
+  /view,1,0.3,0.25,1
+  /focus,1,0.03,0,0
+  /dist,1,0.04
+  /title,Mesh near the root
+  eplot
+  /show,close
+*endif
+finish
+
+! ---------------- modal: first natural frequency (spar only, clamped root) ----------------
+/solu
+antype,modal
+modopt,lanb,3
+mxpand,3
+fdele,all,all
+solve
+finish
+/post1
+set,first
+*get,F1,active,0,set,freq
+finish
+
+! ---------------- geometric nonlinearity: same static load with NLGEOM ----------------
+/solu
+antype,static,new
+nlgeom,on
+nsubst,10,50,5
+autots,on
+nsel,s,loc,x,TOL,L+TOL
+*get,ND,node,0,num,min
+*do,ii,1,NTOT
+  XX = nx(ND)
+  YY = ny(ND)
+  ZZ = nz(ND)
+  FAC = 1
+  *if,XX,gt,L-TOL,then
+    FAC = 0.5
+  *endif
+  WX  = 4*W/(PI*L)*sqrt(abs(1-(XX/L)**2))
+  *if,LOAD,eq,1,then
+    WX = W/L
+  *endif
+  TQX = QD*CH**2*CMA + WX*EOF
+  *if,TMODE,eq,1,then
+    TQX = WX*EOF - QD*CH**2*CMA      ! sign-consistent: lift at the ac (0.05c ahead of the spar) nose-up, Cm < 0 nose-down
+  *endif
+  R2  = YY**2+ZZ**2
+  f,ND,fz,WX*DX*FAC/NC - TQX*DX*FAC/NC*YY/R2
+  f,ND,fy,TQX*DX*FAC/NC*ZZ/R2
+  ND = ndnext(ND)
+*enddo
+allsel
+solve
+finish
+/post1
+set,last
+nsel,s,loc,x,L-TOL,L+TOL
+*get,ND,node,0,num,min
+UZNL = 0
+*do,ii,1,NC
+  UZNL = UZNL + uz(ND)/NC
+  ND = ndnext(ND)
+*enddo
+allsel
+
+*cfopen,spar_lam2_results,csv,,append
+*vwrite,LOAD,MATID,OD,TW,TH,NEL,MASS,UZTIP,TWIST,TWSR,LAM,F1,UZNL,TMODE
+(F3.0,',',F3.0,',',E12.5,',',E12.5,',',F6.1,',',F9.0,',',E14.6,',',E14.6,',',E14.6,',',E14.6,',',E14.6,',',E14.6,',',E14.6,',',F3.0)
+*cfclos
+finish
+/exit,nosave
+

@@ -1,0 +1,11 @@
+*.rst
+*.db
+*.rdb
+*.esav
+*.full
+*.emat
+*.mode
+*.err
+*.log
+runs*/
+*.asv
